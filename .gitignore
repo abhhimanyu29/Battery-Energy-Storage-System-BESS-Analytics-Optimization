@@ -1,0 +1,21 @@
+# VS Code 
+.vscode/
+.history/
+
+# Temporal files
+*.log
+.tmp/
+temp*/
+local*/
+
+# Environment variables
+.env
+ssh*
+
+# backup directories
+backups/
+
+# GitHub related
+.github/
+
+

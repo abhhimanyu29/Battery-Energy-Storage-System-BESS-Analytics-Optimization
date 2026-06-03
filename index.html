@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BESS Analytics - Capacity Optimizer</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header-container">
+            <h1>BESS Analytics - Capacity Optimizer</h1>
+            <button id="helpButton" class="help-btn" title="How to Use">❓ Help</button>
+        </div>
+        
+        <div class="import-section">
+            <div style="margin-bottom: 20px;">
+                <label><strong>1. Solar Generation Data (PV):</strong></label><br>
+                <input type="file" id="solarInput" accept=".csv">
+            </div>
+            
+            <div style="margin-bottom: 20px;">
+                <label><strong>2. Grid Meter Data (Import/Export):</strong></label><br>
+                <input type="file" id="gridInput" accept=".csv">
+            </div>
+            
+            <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--border-color);">
+                <label><strong>Or try with demo data:</strong></label><br>
+                <button id="loadDemoBtn" class="demo-load-btn">📊 Load Demo Scenarios</button>
+            </div>
+        </div>
+
+        <div id="datePickerSection" class="import-section" style="margin-top: 25px; display: none;">
+            <h3>Simulation Period</h3>
+            
+            <div class="time-range-controls">
+                <label class="range-label">Time Range:</label>
+                <div class="preset-buttons">
+                    <button class="preset-btn" data-preset="week">Week</button>
+                    <button class="preset-btn" data-preset="month">Month</button>
+                    <button class="preset-btn" data-preset="year">Year</button>
+                    <button class="preset-btn" data-preset="full">Full Range</button>
+                    <button class="preset-btn active" data-preset="custom">Custom</button>
+                </div>
+                
+                <div class="nav-buttons">
+                    <button class="nav-btn" id="btnPrevRange" title="Previous period">←</button>
+                    <button class="nav-btn" id="btnNextRange" title="Next period">→</button>
+                </div>
+                
+                <button class="current-btn" id="btnCurrent">Current</button>
+            </div>
+
+            <div id="customDateInputs" class="custom-date-inputs">
+                <div class="date-input-group">
+                    <label>Start Date & Time</label>
+                    <input type="datetime-local" id="startDate">
+                </div>
+                <div class="date-input-group">
+                    <label>End Date & Time</label>
+                    <input type="datetime-local" id="endDate">
+                </div>
+            </div>
+
+            <button id="runSimulation" class="apply-range-btn">Apply Range for Simulation</button>
+            
+            <div id="dataStatus" class="data-status"></div>
+        </div>
+
+        <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+
+        <div id="viewToggleContainer" style="margin-top: 30px; display:none;">
+            <div class="button-group">
+                <button id="btnShowPower" class="view-toggle-btn">Show Solar Power (kW)</button>
+                <button id="btnShowEnergy" class="view-toggle-btn active">Show Solar Energy (kWh)</button>
+                
+                <!-- Visual separator -->
+                <span style="margin: 0 10px; color: var(--border-color); align-self: center;">|</span>
+                
+                <!-- Time Aggregation Controls -->
+                <button id="agg-overview-15min" class="view-toggle-btn active">15 min</button>
+                <button id="agg-overview-daily" class="view-toggle-btn">Daily</button>
+                <button id="agg-overview-monthly" class="view-toggle-btn">Monthly</button>
+            </div>
+        </div>
+
+        <div id="chartContainer" style="margin-top: 10px; height: 600px; width: 100%; display:none;"></div>
+
+        <!-- Battery Configuration Section -->
+        <div id="batteryConfigSection" class="import-section" style="margin-top: 25px; display: none;">
+            <h3>🔋 Battery Configuration</h3>
+            
+            <div id="simulationTimeRange" class="simulation-time-info" style="display: none;">
+                📅 <strong>Simulation Period:</strong> <span id="simPeriodDisplay">Not set</span>
+            </div>
+            
+            <div class="config-grid">
+                <div class="config-item">
+                    <label for="batteryCapacity">Capacity (kWh):</label>
+                    <input type="number" id="batteryCapacity" min="1" max="5000" step="0.1" value="10">
+                </div>
+                
+                <div class="config-item">
+                    <label for="chargeEfficiency">Charge Efficiency (%):</label>
+                    <input type="number" id="chargeEfficiency" min="80" max="100" step="0.1" value="96">
+                </div>
+                
+                <div class="config-item">
+                    <label for="dischargeEfficiency">Discharge Efficiency (%):</label>
+                    <input type="number" id="dischargeEfficiency" min="80" max="100" step="0.1" value="92">
+                </div>
+                
+                <div class="config-item">
+                    <label for="maxChargeRate">Max Charge Rate (kW):</label>
+                    <input type="number" id="maxChargeRate" min="1" max="50" step="0.1" value="5">
+                </div>
+                
+                <div class="config-item">
+                    <label for="maxDischargeRate">Max Discharge Rate (kW):</label>
+                    <input type="number" id="maxDischargeRate" min="1" max="50" step="0.1" value="5">
+                </div>
+                
+                <div class="config-item">
+                    <label for="minSoc">Min SOC (%):</label>
+                    <input type="number" id="minSoc" min="0" max="50" step="1" value="10">
+                </div>
+                
+                <div class="config-item">
+                    <label for="maxSoc">Max SOC (%):</label>
+                    <input type="number" id="maxSoc" min="50" max="100" step="1" value="90">
+                </div>
+                
+                <div class="config-item">
+                    <label for="inverterMode">Inverter Mode:</label>
+                    <select id="inverterMode">
+                        <option value="asymmetric" selected>Asymmetric</option>
+                        <option value="symmetric">Symmetric</option>
+                    </select>
+                </div>
+                
+                <div class="config-item">
+                    <label for="currency">Currency:</label>
+                    <select id="currency">
+                        <option value="HUF" selected>HUF (Ft)</option>
+                        <option value="EUR">EUR (€)</option>
+                    </select>
+                </div>
+            </div>
+            
+            <button id="btnRunBatterySimulation" class="run-simulation-btn">Run Battery Simulation</button>
+            
+            <!-- NEW: Battery Optimization Curve Button -->
+            <button id="btnRunOptimizationCurve" class="run-simulation-btn" style="margin-top: 10px;">
+                📊 Calculate Battery Optimization Curve
+            </button>
+            
+            <!-- NEW: Progress Bar -->
+            <div id="optimizationProgressContainer" style="display: none; margin-top: 10px;">
+                <div style="background: #30363d; border-radius: 8px; height: 30px; overflow: hidden; position: relative;">
+                    <div id="optimizationProgressBar" style="background: linear-gradient(90deg, #a855f7, #c084fc); height: 100%; width: 0%; transition: width 0.3s;"></div>
+                    <div id="optimizationProgressText" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #e6edf3; font-weight: 600; font-size: 13px;">
+                        Calculating: 0/11 simulations
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Simulation Results Section -->
+        <div id="simulationResults" style="margin-top: 30px; display: none;">
+            <h3>📊 Simulation Results</h3>
+            
+            <!-- Energy KPI Cards -->
+            <div class="kpi-cards">
+                <div class="kpi-card kpi-success">
+                    <div class="kpi-label">Grid Import Reduction</div>
+                    <div class="kpi-value" id="kpiImportReduction">0 kWh</div>
+                    <div class="kpi-subtitle" id="kpiImportPercent">0%</div>
+                </div>
+                
+                <div class="kpi-card kpi-success">
+                    <div class="kpi-label">Grid Export Reduction</div>
+                    <div class="kpi-value" id="kpiExportReduction">0 kWh</div>
+                    <div class="kpi-subtitle" id="kpiExportPercent">0%</div>
+                </div>
+                
+                <div class="kpi-card kpi-info">
+                    <div class="kpi-label">Battery Self-Consumption</div>
+                    <div class="kpi-value" id="kpiBatterySelfConsumption">0 kWh</div>
+                    <div class="kpi-subtitle">Additional solar used</div>
+                </div>
+                
+                <div class="kpi-card kpi-warning">
+                    <div class="kpi-label">Battery Losses</div>
+                    <div class="kpi-value" id="kpiBatteryLosses">0 kWh</div>
+                    <div class="kpi-subtitle" id="kpiLossPercent">0%</div>
+                </div>
+            </div>
+            
+            <!-- Financial KPI Cards -->
+            <div class="kpi-cards" style="margin-top: 20px;">
+                <div class="kpi-card kpi-financial">
+                    <div class="kpi-label">Baseline Cost</div>
+                    <div class="kpi-value" id="kpiBaselineCost">0 Ft</div>
+                    <div class="kpi-subtitle">Without battery</div>
+                </div>
+                
+                <div class="kpi-card kpi-financial">
+                    <div class="kpi-label">Battery Scenario Cost</div>
+                    <div class="kpi-value" id="kpiBatteryCost">0 Ft</div>
+                    <div class="kpi-subtitle">With battery</div>
+                </div>
+                
+                <div class="kpi-card kpi-financial kpi-highlight">
+                    <div class="kpi-label">Total Savings</div>
+                    <div class="kpi-value" id="kpiTotalSavings">0 Ft</div>
+                    <div class="kpi-subtitle" id="kpiSavingsPercent">0%</div>
+                </div>
+            </div>
+            
+            <!-- Tier1 Limit Info -->
+            <div id="tier1LimitInfo" class="info-text" style="text-align: center; margin-top: 15px; color: #a0a0a0; font-size: 0.9em;"></div>
+            
+            <!-- Solar Self-Consumption Comparison -->
+            <div class="solar-comparison">
+                <h4>☀️ Solar Self-Consumption</h4>
+                <div class="comparison-cards">
+                    <div class="comparison-card">
+                        <div class="card-title">Before (No Battery)</div>
+                        <div class="card-value" id="beforeSelfConsumption">0 kWh</div>
+                        <div class="card-rate" id="beforeSelfConsumptionRate">0%</div>
+                    </div>
+                    
+                    <div class="comparison-card highlight">
+                        <div class="card-title">After (With Battery)</div>
+                        <div class="card-value" id="afterSelfConsumption">0 kWh</div>
+                        <div class="card-rate" id="afterSelfConsumptionRate">0%</div>
+                    </div>
+                    
+                    <div class="comparison-card improvement">
+                        <div class="card-title">Improvement</div>
+                        <div class="card-value" id="improvementSelfConsumption">+0 kWh</div>
+                        <div class="card-rate" id="improvementSelfConsumptionRate">+0%</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Comparison Chart -->
+            <div id="comparisonChart" style="margin-top: 30px; height: 500px; width: 100%"></div>
+            
+            <!-- Energy Flow Chart Section -->
+            <div id="energyFlowChartSection" style="display: none; margin-top: 30px;">
+                <h3 style="margin-bottom: 15px; color: var(--text-color);">Energy Flow: Original vs Optimized</h3>
+                <div class="button-group" style="margin-bottom: 10px;">
+                    <button id="btnEnergyFlowPower" class="view-toggle-btn">Show Solar Power (kW)</button>
+                    <button id="btnEnergyFlowEnergy" class="view-toggle-btn active">Show Solar Energy (kWh)</button>
+                    
+                    <!-- Visual separator -->
+                    <span style="margin: 0 10px; color: var(--border-color); align-self: center;">|</span>
+                    
+                    <!-- Time Aggregation Controls -->
+                    <button id="agg-flow-15min" class="view-toggle-btn active">15 min</button>
+                    <button id="agg-flow-daily" class="view-toggle-btn">Daily</button>
+                    <button id="agg-flow-monthly" class="view-toggle-btn">Monthly</button>
+                </div>
+                <div id="energyFlowChartContainer" style="height: 600px; width: 100%;"></div>
+            </div>
+            
+            <!-- Battery Optimization Curve Section -->
+            <div id="optimizationCurveSection" style="display: none; margin-top: 30px;">
+                <h3 style="margin-bottom: 15px; color: var(--text-color);">
+                    Battery Optimization Curve
+                </h3>
+                
+                <!-- Metric Toggle + CSV Export -->
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <div class="button-group">
+                        <button id="btnOptimCurveImport" class="view-toggle-btn active">Grid Import Reduction</button>
+                        <button id="btnOptimCurveExport" class="view-toggle-btn">Grid Export Reduction</button>
+                    </div>
+                    <button id="btnExportOptimizationCSV" style="background: #2f81f7; color: white; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500;">
+                        📥 Export CSV
+                    </button>
+                </div>
+                
+                <!-- Chart Container -->
+                <div id="optimizationCurveContainer" style="height: 600px; width: 100%;"></div>
+            </div>
+
+            <!-- Solar Self-Consumption Analysis Section -->
+            <section id="yearlyAnalysisSection" class="yearly-analysis-section" style="display: none;">
+                <h2>Solar Self-Consumption Analysis</h2>
+                <p class="section-description">Analyze monthly and yearly solar self-consumption with battery storage simulation. Select a year with complete data and specify battery capacity.</p>
+                
+                <div class="yearly-controls">
+                    <div class="config-item">
+                        <label for="yearSelect">Year:</label>
+                        <select id="yearSelect">
+                            <option value="">-- Select Year --</option>
+                        </select>
+                    </div>
+                    
+                    <div class="config-item">
+                        <label for="yearlyBatteryCapacity">Battery Capacity (kWh):</label>
+                        <input type="number" id="yearlyBatteryCapacity" value="10" min="0" max="200" step="1">
+                    </div>
+                    
+                    <button id="btnCalculateYearlyAnalysis" class="calculate-btn">
+                        <span class="icon">📊</span> Calculate Analysis
+                    </button>
+                </div>
+                
+                <!-- Summary KPI Cards -->
+                <div id="yearlySummaryCards" class="kpi-cards-container" style="display: none;">
+                    <div class="result-card">
+                        <h3>Solar Self-Consumption (No Battery)</h3>
+                        <div id="yearlySelfConsumptionBefore" class="kpi-value">-- kWh (--)</div>
+                    </div>
+                    
+                    <div class="result-card">
+                        <h3>Solar Self-Consumption (With Battery)</h3>
+                        <div id="yearlySelfConsumptionAfter" class="kpi-value">-- kWh (--)</div>
+                    </div>
+                    
+                    <div class="result-card">
+                        <h3>Grid Export Reduction</h3>
+                        <div id="yearlyGridExportReduction" class="kpi-value">-- kWh (--)</div>
+                    </div>
+                </div>
+                
+                <!-- Monthly Breakdown Section -->
+                <div id="monthlyBreakdownContainer" style="display: none;">
+                    <h3>Monthly Breakdown</h3>
+                    
+                    <div class="export-controls">
+                        <button id="btnToggleFinancials" class="toggle-btn" title="Show/Hide Financial Data">
+                            💰 Toggle Financial Data
+                        </button>
+                        <button id="btnCopyMonthlyData" class="export-btn">
+                            📋 Copy to Clipboard
+                        </button>
+                        <button id="btnDownloadMonthlyCSV" class="export-btn">
+                            📥 Download CSV
+                        </button>
+                    </div>
+                    
+                    <div class="table-wrapper">
+                        <table id="monthlyBreakdownTable" class="monthly-table">
+                            <thead>
+                                <tr>
+                                    <th>MONTH</th>
+                                    <th>SOLAR SELF-CONSUMPTION (NO BATTERY)</th>
+                                    <th>SOLAR SELF-CONSUMPTION (WITH BATTERY)</th>
+                                    <th>GRID EXPORT REDUCTION</th>
+                                    <th class="financial-col" style="display: none;">BASELINE COST</th>
+                                    <th class="financial-col" style="display: none;">WITH BATTERY COST</th>
+                                    <th class="financial-col" style="display: none;">TOTAL SAVINGS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthlyTableBody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Charts -->
+                    <div id="yearlyChartAbsolute" style="height: 600px; width: 100%; margin-top: 20px;"></div>
+                    <div id="yearlyChartPercentage" style="height: 600px; width: 100%; margin-top: 20px;"></div>
+                </div>
+            </section>
+        </div>
+
+        <div id="output" style="margin-top: 20px; white-space: pre-wrap; font-family: monospace; font-size: 12px; background: #f4f4f4; padding: 10px;">
+            Waiting for files...
+        </div>
+    </div>
+
+    <footer>
+        <p id="version-info"></p>
+    </footer>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="helpModalTitle">How to Use</h2>
+                <div class="language-toggle">
+                    <button class="lang-btn active" data-lang="en">EN</button>
+                    <button class="lang-btn" data-lang="hu">HU</button>
+                </div>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Tab Navigation -->
+                <div class="help-tabs">
+                    <button class="tab-btn active" data-section="getting-started">
+                        <span class="tab-text-en">Getting Started</span>
+                        <span class="tab-text-hu" style="display:none;">Első lépések</span>
+                    </button>
+                    <button class="tab-btn" data-section="time-range">
+                        <span class="tab-text-en">Time Range</span>
+                        <span class="tab-text-hu" style="display:none;">Időszak</span>
+                    </button>
+                    <button class="tab-btn" data-section="battery-config">
+                        <span class="tab-text-en">Battery Setup</span>
+                        <span class="tab-text-hu" style="display:none;">Beállítások</span>
+                    </button>
+                    <button class="tab-btn" data-section="simulation">
+                        <span class="tab-text-en">Simulation</span>
+                        <span class="tab-text-hu" style="display:none;">Szimuláció</span>
+                    </button>
+                    <button class="tab-btn" data-section="yearly-analysis">
+                        <span class="tab-text-en">Yearly Analysis</span>
+                        <span class="tab-text-hu" style="display:none;">Éves Elemzés</span>
+                    </button>
+                    <button class="tab-btn" data-section="concepts">
+                        <span class="tab-text-en">Key Concepts</span>
+                        <span class="tab-text-hu" style="display:none;">Fogalmak</span>
+                    </button>
+                    <button class="tab-btn" data-section="troubleshoot">
+                        <span class="tab-text-en">Help</span>
+                        <span class="tab-text-hu" style="display:none;">Segítség</span>
+                    </button>
+                </div>
+                
+                <!-- Content Sections -->
+                <div class="help-content">
+                    <!-- Section 1: Getting Started -->
+                    <div id="section-getting-started" class="help-section active">
+                        <div class="lang-en">
+                            <h3>📁 Loading Your Data</h3>
+                            <div class="help-steps">
+                                <div class="help-step">
+                                    <div class="step-number">1</div>
+                                    <div class="step-content">
+                                        <h4>Solar Generation Data</h4>
+                                        <p>Click <strong>"1. Solar Generation Data"</strong> and select your PV production CSV file.</p>
+                                        <div class="info-box">
+                                            <strong>Required format:</strong>
+                                            <ul>
+                                                <li>2 columns: <code>Timestamp, Production (kW)</code></li>
+                                                <li>15-minute intervals</li>
+                                                <li>Example timestamp formats:
+                                                    <ul>
+                                                        <li><code>YYYY-MM-DD HH:mm</code> (e.g., 2024-10-01 14:30)</li>
+                                                        <li><code>M/D/YYYY H:mm</code> (e.g., 1/1/2024 0:15)</li>
+                                                        <li><code>YYYY.MM.DD. HH:mm</code> (e.g., 2024.10.01. 14:30)</li>
+                                                    </ul>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+      <div class="help-step">
+                                    <div class="step-number">2</div>
+                                    <div class="step-content">
+                                        <h4>Grid Meter Data</h4>
+                                        <p>Click <strong>"2. Grid Meter Data"</strong> and select your import/export CSV file.</p>
+                                        <div class="info-box">
+                                            <strong>Required format:</strong>
+                                            <ul>
+                                                <li>3 columns: <code>Timestamp, Import (kWh), Export (kWh)</code></li>
+                                                <li>15-minute energy intervals</li>
+                                                <li>Example timestamp formats:
+                                                    <ul>
+                                                        <li><code>YYYY-MM-DD HH:mm</code></li>
+                                                        <li><code>M/D/YYYY H:mm</code></li>
+                                                        <li><code>YYYY.MM.DD. HH:mm</code></li>
+                                                    </ul>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="info-box" style="margin-top: 30px; background: rgba(59, 130, 246, 0.1); border-left: 3px solid #3b82f6;">
+                                <strong>⏰ Universal Timestamp Handling</strong>
+                                <p style="margin-top: 8px;">The system automatically detects and handles various timestamp formats! You don't need to reformat your CSV files - the app intelligently parses:</p>
+                                <ul style="margin-top: 5px;">
+                                    <li>✓ Different date formats (ISO, US, EU styles)</li>
+                                    <li>✓ Mixed formats between solar and grid files</li>
+                                    <li>✓ Various separator styles (dash, slash, dot)</li>
+                                    <li>✓ 12-hour (AM/PM) or 24-hour time formats</li>
+                                </ul>
+                                <p style="margin-top: 8px;"><em>Just ensure your timestamps are consistent within each file and represent 15-minute intervals.</em></p>
+                            </div>
+                            
+                            <h3 style="margin-top: 30px;">📊 Try Demo Data</h3>
+                            <p>Not ready with your own data? No problem!</p>
+                            <ul>
+                                <li>Click <strong>"📊 Load Demo Scenarios"</strong> to test with pre-loaded sample data</li>
+                                <li>This loads realistic solar + grid data for testing</li>
+                                <li>Perfect for learning the interface before using your own data</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>📁 Saját adatok betöltése</h3>
+                            <div class="help-steps">
+                                <div class="help-step">
+                                    <div class="step-number">1</div>
+                                    <div class="step-content">
+                                        <h4>Napelemes termelési adatok</h4>
+                                        <p>Kattints az <strong>"1. Solar Generation Data"</strong> gombra és válaszd ki a napelemes CSV fájlt.</p>
+                                        <div class="info-box">
+                                            <strong>Szükséges formátum:</strong>
+                                            <ul>
+                                                <li>2 oszlop: <code>Időbélyeg, Termelés (kW)</code></li>
+                                                <li>15 perces felbontás</li>
+                                                <li>Példa időbélyeg formátumok:
+                                                    <ul>
+                                                        <li><code>ÉÉÉÉ-HH-NN ÓÓ:pp</code> (pl. 2024-10-01 14:30)</li>
+                                                        <li><code>H/N/ÉÉÉÉ Ó:pp</code> (pl. 1/1/2024 0:15)</li>
+                                                        <li><code>ÉÉÉÉ.HH.NN. ÓÓ:pp</code> (pl. 2024.10.01. 14:30)</li>
+                                                    </ul>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="help-step">
+                                    <div class="step-number">2</div>
+                                    <div class="step-content">
+                                        <h4>Hálózati mérő adatok</h4>
+                                        <p>Kattints a <strong>"2. Grid Meter Data"</strong> gombra és válaszd ki az import/export CSV fájlt.</p>
+                                        <div class="info-box">
+                                            <strong>Szükséges formátum:</strong>
+                                            <ul>
+                                                <li>3 oszlop: <code>Időbélyeg, Import (kWh), Export (kWh)</code></li>
+                                                <li>15 perces energia intervallumok</li>
+                                                <li>Példa időbélyeg formátumok:
+                                                    <ul>
+                                                        <li><code>ÉÉÉÉ-HH-NN ÓÓ:pp</code></li>
+                                                        <li><code>H/N/ÉÉÉÉ Ó:pp</code></li>
+                                                        <li><code>ÉÉÉÉ.HH.NN. ÓÓ:pp</code></li>
+                                                    </ul>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="info-box" style="margin-top: 30px; background: rgba(59, 130, 246, 0.1); border-left: 3px solid #3b82f6;">
+                                <strong>⏰ Univerzális időbélyeg kezelés</strong>
+                                <p style="margin-top: 8px;">A rendszer automatikusan felismeri és kezeli a különböző időbélyeg formátumokat! Nem kell átformáznod a CSV fájljaidat - az alkalmazás intelligensen értelmezi:</p>
+                                <ul style="margin-top: 5px;">
+                                    <li>✓ Különböző dátum formátumokat (ISO, US, EU stílusok)</li>
+                                    <li>✓ Eltérő formátumokat napelemes és hálózati fájlok között</li>
+                                    <li>✓ Különféle elválasztó stílusokat (kötőjel, per jel, pont)</li>
+                                    <li>✓ 12 órás (AM/PM) vagy 24 órás időformátumokat</li>
+                                </ul>
+                                <p style="margin-top: 8px;"><em>Csak azt kell biztosítanod, hogy az időbélyegek konzisztensek legyenek az egyes fájlokon belül és 15 perces intervallumokat reprezentáljanak.</em></p>
+                            </div>
+                            
+                            <h3 style="margin-top: 30px;">📊 Példa adatok kipróbálása</h3>
+                            <p>Még nincsenek saját adataid? Semmi gond!</p>
+                            <ul>
+                                <li>Kattints a <strong>"📊 Load Demo Scenarios"</strong> gombra minta adatok betöltéséhez</li>
+                                <li>Ez valósághű napelemes + hálózati adatokat tölt be teszteléshez</li>
+                                <li>Tökéletes a felület megismeréséhez saját adatok feltöltése előtt</li>
+                            </ul>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 2: Time Range -->
+                    <div id="section-time-range" class="help-section" style="display:none;">
+                        <div class="lang-en">
+                            <h3>⏱️ Setting the Simulation Period</h3>
+                            
+                            <h4>Quick Selection Buttons</h4>
+                            <div class="button-showcase">
+                                <span class="demo-btn">Week</span>
+                                <span class="demo-btn">Month</span>
+                                <span class="demo-btn">Year</span>
+                                <span class="demo-btn">Full Range</span>
+                            </div>
+                            <ul>
+                                <li><strong>Week:</strong> Last 7 days of loaded data</li>
+                                <li><strong>Month:</strong> Last 30 days</li>
+                                <li><strong>Year:</strong> Last 365 days</li>
+                                <li><strong>Full:</strong> Entire dataset</li>
+                            </ul>
+                            
+                            <h4>Navigation Arrows (← →)</h4>
+                            <ul>
+                                <li>Use <strong>arrow buttons</strong> to move forward/backward by the selected interval</li>
+                                <li>Example: If "Week" is selected, arrows jump by 7 days, Monday is the start of the week</li>
+                            </ul>
+                            
+                            <div class="info-box">
+                                <strong>ℹ️ Demo Data Info:</strong> In the demo dataset, only <strong>year 2025</strong> contains complete data for both solar and grid meter files.
+                            </div>
+                            
+                            <h4 style="margin-top: 30px;">Custom Date Range</h4>
+                            <div class="help-steps">
+                                <div class="help-step">
+                                    <div class="step-number">1</div>
+                                    <div class="step-content">
+                                        <p>Click the <strong>Start Date</strong> picker and select your desired start date and time</p>
+                                    </div>
+                                </div>
+                                <div class="help-step">
+                                    <div class="step-number">2</div>
+                                    <div class="step-content">
+                                        <p>Click the <strong>End Date</strong> picker and select your desired end date and time</p>
+                                    </div>
+                                </div>
+                                <div class="help-step">
+                                    <div class="step-number">3</div>
+                                    <div class="step-content">
+                                        <p>Click the <strong>"Apply Range for Simulation"</strong> button to update all charts and prepare for simulation</p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="warning-box">
+                                <strong>⚠️ Important:</strong> The simulation period affects:
+                                <ul>
+                                    <li>All visualizations and charts</li>
+                                    <li>Battery simulation calculations</li>
+                                    <li>Self-consumption statistics</li>
+                                    <li>Cost and savings calculations</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>⏱️ Szimulációs időszak beállítása</h3>
+                            
+                            <h4>Gyorsválasztó gombok</h4>
+                            <div class="button-showcase">
+                                <span class="demo-btn">Week</span>
+                                <span class="demo-btn">Month</span>
+                                <span class="demo-btn">Year</span>
+                                <span class="demo-btn">Full Range</span>
+                            </div>
+                            <ul>
+                                <li><strong>Week (Hét):</strong> Utolsó 7 nap a betöltött adatokból</li>
+                                <li><strong>Month (Hónap):</strong> Utolsó 30 nap</li>
+                                <li><strong>Year (Év):</strong> Utolsó 365 nap</li>
+                                <li><strong>Full (Teljes):</strong> Teljes adathalmaz</li>
+                            </ul>
+                            
+                            <h4>Navigációs nyilak (← →)</h4>
+                            <ul>
+                                <li>Használd a <strong>nyíl gombokat</strong> előre/hátra lépéshez a kiválasztott intervallum szerint</li>
+                                <li>Példa: Ha "Week" van kiválasztva, a nyilak 7 nappal lépnek, hétfő a hét kezdete</li>
+                            </ul>
+                            
+                            <div class="info-box">
+                                <strong>ℹ️ Demo adatok info:</strong> A demo adathalmazban csak a <strong>2025-ös év</strong> tartalmaz teljes adatokat mind a napelemes, mind a hálózati mérő fájlokban.
+                            </div>
+                            
+                            <h4 style="margin-top: 30px;">Egyéni időszak beállítása</h4>
+                            <div class="help-steps">
+                                <div class="help-step">
+                                    <div class="step-number">1</div>
+                                    <div class="step-content">
+                                        <p>Kattints a <strong>Start Date</strong> választóra és válaszd ki a kezdő dátumot és időpontot</p>
+                                    </div>
+                                </div>
+                                <div class="help-step">
+                                    <div class="step-number">2</div>
+                                    <div class="step-content">
+                                        <p>Kattints az <strong>End Date</strong> választóra és válaszd ki a befejező dátumot és időpontot</p>
+                                    </div>
+                                </div>
+                                <div class="help-step">
+                                    <div class="step-number">3</div>
+                                    <div class="step-content">
+                                        <p>Kattints az <strong>"Apply Range for Simulation"</strong> gombra a grafikonok frissítéséhez és a szimuláció előkészítéséhez</p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="warning-box">
+                                <strong>⚠️ Fontos:</strong> A szimulációs időszak befolyásolja:
+                                <ul>
+                                    <li>Minden vizualizációt és grafikont</li>
+                                    <li>Akkumulátor szimulációs számításokat</li>
+                                    <li>Önfogyasztási statisztikákat</li>
+                                    <li>Költség és megtakarítás számításokat</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 3: Battery Configuration -->
+                    <div id="section-battery-config" class="help-section" style="display:none;">
+                        <div class="lang-en">
+                            <h3>🔋 Battery Parameters</h3>
+                            
+                            <div class="param-explain">
+                                <h4>Capacity (kWh)</h4>
+                                <p>Total energy storage capacity of the battery system.</p>
+                                <ul>
+                                    <li><strong>Typical residential:</strong> 5-15 kWh</li>
+                                    <li><strong>Commercial:</strong> 20-100+ kWh</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>Charge/Discharge Efficiency (%)</h4>
+                                <p>Energy losses during charging and discharging processes.</p>
+                                <ul>
+                                    <li><strong>Typical values:</strong> 90-96% per direction</li>
+                                    <li><strong>Round-trip efficiency:</strong> Charge × Discharge (e.g., 96% × 92% = 88.3%)</li>
+                                    <li>Higher is better (less energy loss)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>Max Charge/Discharge Power (kW)</h4>
+                                <p>Maximum rate at which the battery can charge or discharge.</p>
+                                <ul>
+                                    <li><strong>Max Charge:</strong> Limits how fast battery can charge from solar surplus</li>
+                                    <li><strong>Max Discharge:</strong> Limits how fast battery can supply power to loads</li>
+                                    <li>Typical C-rates: 0.5C to 1C (e.g., 10 kWh battery: 5-10 kW)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>SOC Limits (Min/Max %)</h4>
+                                <p>Operating range boundaries to protect battery health.</p>
+                                <ul>
+                                    <li><strong>Min SOC:</strong> Minimum allowed state of charge (typical: 10-20%)</li>
+                                    <li><strong>Max SOC:</strong> Maximum allowed state of charge (typical: 85-95%)</li>
+                                    <li><strong>Purpose:</strong> Extends battery lifespan and prevents damage</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>Inverter Mode</h4>
+                                <p>How the system handles simultaneous import and export processes. Relevant for simulation logic.</p>
+                                <ul>
+                                    <li><strong>Asymmetric (Instantaneous "Netting" between import/export):</strong> Recommended for most systems, modern hybrid inverters</li>
+                                    <li><strong>Symmetric:</strong> Separate import/export handling, for modeling older inverters</li>
+                                    <li>See <em>"Key Concepts"</em> tab for detailed explanation</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>🔋 Akkumulátor paraméterek</h3>
+                            
+                            <div class="param-explain">
+                                <h4>Kapacitás (kWh)</h4>
+                                <p>Az akkumulátor rendszer teljes energiatárolási kapacitása.</p>
+                                <ul>
+                                    <li><strong>Tipikus háztartási:</strong> 5-15 kWh</li>
+                                    <li><strong>Kereskedelmi:</strong> 20-100+ kWh</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>Töltési/Kisütési hatékonyság (%)</h4>
+                                <p>Energia veszteség a töltési és kisütési folyamatok során.</p>
+                                <ul>
+                                    <li><strong>Tipikus értékek:</strong> 90-96% irányanként</li>
+                                    <li><strong>Körfolyamat hatékonyság:</strong> Töltés × Kisütés (pl. 96% × 92% = 88,3%)</li>
+                                    <li>Magasabb jobb (kevesebb veszteség)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>Max töltési/kisütési teljesítmény (kW)</h4>
+                                <p>Maximális sebesség, amellyel az akkumulátor tölthet vagy merülhet.</p>
+                                <ul>
+                                    <li><strong>Max töltés:</strong> Korlátozza, milyen gyorsan tölthető a napelem többletből</li>
+                                    <li><strong>Max kisütés:</strong> Korlátozza, milyen gyorsan adhat energiát a fogyasztóknak</li>
+                                    <li>Tipikus C-ráta: 0,5C - 1C (pl. 10 kWh: 5-10 kW)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>SOC korlátok (Min/Max %)</h4>
+                                <p>Működési tartomány határai az akkumulátor védelme érdekében.</p>
+                                <ul>
+                                    <li><strong>Min SOC:</strong> Minimálisan megengedett töltöttség (tipikus: 10-20%)</li>
+                                    <li><strong>Max SOC:</strong> Maximálisan megengedett töltöttség (tipikus: 85-95%)</li>
+                                    <li><strong>Cél:</strong> Növeli az élettartamot és véd a károsodástól</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="param-explain">
+                                <h4>Inverter mód</h4>
+                                <p>Hogyan kezeli a rendszer az egyidejű import és export folyamatokat. A szimulációban kap szerepet. </p>
+                                <ul>
+                                    <li><strong>Aszimmetrikus (pillanatnyi "Nettósítás" import/export között):</strong> Ajánlott legtöbb rendszerhez, az újabb hibrid inverterek</li>
+                                    <li><strong>Szimmetrikus:</strong> Külön import/export kezelés, régebbi inverterek modellezéséhez</li>
+                                    <li>Lásd <em>"Fogalmak"</em> fület részletes magyarázatért</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 4: Running Simulation -->
+                    <div id="section-simulation" class="help-section" style="display:none;">
+                        <div class="lang-en">
+                            <h3>⚙️ Execute Battery Simulation</h3>
+                            
+                            <div class="help-steps">
+                                <div class="help-step">
+                                    <div class="step-number">1</div>
+                                    <div class="step-content">
+                                        <h4>Configure Parameters</h4>
+                                        <p>Set all battery parameters in the Battery Configuration section (see previous tab)</p>
+                                    </div>
+                                </div>
+                                
+                                <div class="help-step">
+                                    <div class="step-number">2</div>
+                                    <div class="step-content">
+                                        <h4>Run Simulation</h4>
+                                        <p>Click the <strong>"Run Battery Simulation"</strong> button</p>
+                                        <p><em>Large datasets may take 5-10 seconds to calculate</em></p>
+                                    </div>
+                                </div>
+                                
+                                <div class="help-step">
+                                    <div class="step-number">3</div>
+                                    <div class="step-content">
+                                        <h4>Review Results</h4>
+                                        <p>Results appear in multiple places:</p>
+                                        <ul>
+                                            <li>KPI cards at the top showing key metrics</li>
+                                            <li>Updated timeline charts with battery behavior</li>
+                                            <li>Detailed statistics and comparisons</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <h3 style="margin-top: 40px;">📊 Understanding the Results</h3>
+                            
+                            <div class="kpi-explain">
+                                <h4>Grid Import Reduction</h4>
+                                <p>How much the battery reduces energy purchased from the grid.</p>
+                                <ul>
+                                    <li>Measured in kWh and as a percentage</li>
+                                    <li>Higher values = better grid independence</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Grid Export Reduction</h4>
+                                <p>How much solar energy the battery stores instead of exporting to the grid.</p>
+                                <ul>
+                                    <li>Important for net-metering scenarios</li>
+                                    <li>Stores excess solar for later use</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Self-Consumption Improvement</h4>
+                                <p>Increase in on-site solar energy usage thanks to battery storage.</p>
+                                <ul>
+                                    <li>Shows before/after comparison</li>
+                                    <li>Higher self-consumption = better economics</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Battery Losses</h4>
+                                <p>Energy lost due to charging/discharging inefficiencies.</p>
+                                <ul>
+                                    <li>Typical: 10-15% of energy cycled through battery</li>
+                                    <li>Lower efficiency batteries have higher losses</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Cost Savings</h4>
+                                <p>Financial benefit of using battery storage.</p>
+                                <ul>
+                                    <li>Compares scenario with and without battery</li>
+                                    <li>Based on import/export electricity prices</li>
+                                    <li>Does not include battery investment cost</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>⚙️ Akkumulátor szimuláció futtatása</h3>
+                            
+                            <div class="help-steps">
+                                <div class="help-step">
+                                    <div class="step-number">1</div>
+                                    <div class="step-content">
+                                        <h4>Paraméterek beállítása</h4>
+                                        <p>Állítsd be az akkumulátor paramétereket a Battery Configuration részben (előző fül)</p>
+                                    </div>
+                                </div>
+                                
+                                <div class="help-step">
+                                    <div class="step-number">2</div>
+                                    <div class="step-content">
+                                        <h4>Szimuláció indítása</h4>
+                                        <p>Kattints a <strong>"Run Battery Simulation"</strong> gombra</p>
+                                        <p><em>Nagy adathalmazok esetén 5-10 másodpercet vehet igénybe</em></p>
+                                    </div>
+                                </div>
+                                
+                                <div class="help-step">
+                                    <div class="step-number">3</div>
+                                    <div class="step-content">
+                                        <h4>Eredmények áttekintése</h4>
+                                        <p>Az eredmények több helyen jelennek meg:</p>
+                                        <ul>
+                                            <li>KPI kártyák felül a legfontosabb mérőszámokkal</li>
+                                            <li>Frissített idővonal grafikonok az akkumulátor viselkedésével</li>
+                                            <li>Részletes statisztikák és összehasonlítások</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <h3 style="margin-top: 40px;">📊 Eredmények értelmezése</h3>
+                            
+                            <div class="kpi-explain">
+                                <h4>Hálózati vásárlás csökkenés</h4>
+                                <p>Mennyivel csökkenti az akkumulátor a hálózatról vásárolt energiát.</p>
+                                <ul>
+                                    <li>kWh-ban és százalékban mérve</li>
+                                    <li>Magasabb érték = jobb hálózati függetlenség</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Hálózati export csökkenés</h4>
+                                <p>Mennyi napelemes energiát tárol az akkumulátor hálózatba táplálás helyett.</p>
+                                <ul>
+                                    <li>Fontos bruttó elszámolásos esetekben</li>
+                                    <li>Többlet napenergiát későbbi használatra tárolja</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Önfogyasztás növekedés</h4>
+                                <p>Helyben használt napenergia növekedése az akkumulátor tárolásnak köszönhetően.</p>
+                                <ul>
+                                    <li>Előtte/utána összehasonlítást mutat</li>
+                                    <li>Magasabb önfogyasztás = jobb gazdaságosság</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Akkumulátor veszteségek</h4>
+                                <p>Töltési/kisütési hatékonysági veszteségek miatt elveszett energia.</p>
+                                <ul>
+                                    <li>Tipikusan: 10-15% az akkumulátoron átfolyó energiából</li>
+                                    <li>Alacsonyabb hatékonyságú akkumulátorok nagyobb veszteséggel járnak</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="kpi-explain">
+                                <h4>Költség megtakarítás</h4>
+                                <p>Akkumulátor használat pénzügyi előnye.</p>
+                                <ul>
+                                    <li>Összehasonlítja az akkumulátoros és akkumulátor nélküli forgatókönyvet</li>
+                                    <li>Import/export áramárak alapján</li>
+                                    <li>Nem tartalmazza az akkumulátor beruházási költségét</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 5: Solar Self-Consumption Analysis -->
+                    <div id="section-yearly-analysis" class="help-section" style="display:none;">
+                        <div class="lang-en">
+                            <h3>📊 Solar Self-Consumption Analysis</h3>
+                            <p>Analyze yearly solar self-consumption performance with monthly breakdowns for complete calendar years.</p>
+                            
+                            <h4>How to Use</h4>
+                            <ol>
+                                <li><strong>Select Year:</strong> Choose from available years in your loaded data (dropdown auto-populated)</li>
+                                <li><strong>Set Battery Capacity:</strong> Enter desired capacity in kWh (1-200 kWh range)</li>
+                                <li><strong>Calculate Analysis:</strong> Click "📊 Calculate Analysis" to run full year simulation</li>
+                            </ol>
+                            
+                            <h4>Summary Cards</h4>
+                            <p>Three KPI cards display yearly totals:</p>
+                            <ul>
+                                <li><strong>Solar Self-Consumption (No Battery):</strong> How much solar you use directly without battery</li>
+                                <li><strong>Solar Self-Consumption (With Battery):</strong> How much solar you use with battery storage</li>
+                                <li><strong>Grid Export Reduction:</strong> How much less energy you export to grid with battery</li>
+                            </ul>
+                            
+                            <h4>Monthly Breakdown Table</h4>
+                            <p>Detailed table showing all 12 months plus TOTAL row with:</p>
+                            <ul>
+                                <li>Monthly self-consumption rates (kWh and %)</li>
+                                <li>Grid export reduction per month</li>
+                                <li>Optional financial data (toggle with 💰 button)</li>
+                            </ul>
+                            
+                            <h4>Export Options</h4>
+                            <ul>
+                                <li><strong>📋 Copy to Clipboard:</strong> TSV format, ready to paste into Excel/Google Sheets</li>
+                                <li><strong>📥 Download CSV:</strong> Complete CSV file with metadata and yearly summary</li>
+                                <li>Filename format: <code>solar_self_consumption_analysis_2025_10kWh_2026-02-09.csv</code></li>
+                            </ul>
+                            
+                            <h4>Charts</h4>
+                            <p>Two interactive visualizations:</p>
+                            <ul>
+                                <li><strong>Absolute Chart:</strong> Monthly energy values in kWh</li>
+                                <li><strong>Percentage Chart:</strong> Monthly performance as percentages (0-100%)</li>
+                                <li>Three bar groups per month: Before (orange), After (green), Reduction (blue)</li>
+                            </ul>
+                            
+                            <div class="info-box">
+                                <strong>💡 Important Notes:</strong>
+                                <ul>
+                                    <li>Only battery capacity is configured in this section</li>
+                                    <li>All other battery parameters (efficiency, charge rates, SOC limits, inverter mode, pricing) are inherited from the main Battery Configuration panel</li>
+                                    <li>Analysis requires complete year data (Jan 1 - Dec 31)</li>
+                                    <li>Financial toggle shows/hides cost and savings columns</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>📊 Napenergia Önfogyasztás Elemzés</h3>
+                            <p>Éves napenergia önfogyasztási teljesítmény elemzése havi bontással teljes naptári évekre.</p>
+                            
+                            <h4>Használat</h4>
+                            <ol>
+                                <li><strong>Év kiválasztása:</strong> Válasszon a betöltött adatokban elérhető évek közül (legördülő menü automatikusan feltöltődik)</li>
+                                <li><strong>Akkumulátor kapacitás:</strong> Adja meg a kívánt kapacitást kWh-ban (1-200 kWh tartomány)</li>
+                                <li><strong>Elemzés számítása:</strong> Kattintson a "📊 Calculate Analysis" gombra a teljes éves szimuláció futtatásához</li>
+                            </ol>
+                            
+                            <h4>Összefoglaló Kártyák</h4>
+                            <p>Három KPI kártya jeleníti meg az éves összesítőket:</p>
+                            <ul>
+                                <li><strong>Napenergia önfogyasztás (Akkumulátor nélkül):</strong> Mennyit használ fel közvetlenül a napenergiából akkumulátor nélkül</li>
+                                <li><strong>Napenergia önfogyasztás (Akkumulátorral):</strong> Mennyit használ fel a napenergiából akkumulátoros tárolással</li>
+                                <li><strong>Hálózati export csökkenés:</strong> Mennyivel kevesebb energiát exportál a hálózatba akkumulátorral</li>
+                            </ul>
+                            
+                            <h4>Havi Bontás Táblázat</h4>
+                            <p>Részletes táblázat mind a 12 hónappal és ÖSSZESEN sorral:</p>
+                            <ul>
+                                <li>Havi önfogyasztási arányok (kWh és %)</li>
+                                <li>Hálózati export csökkenés havonta</li>
+                                <li>Opcionális pénzügyi adatok (kapcsoló: 💰 gomb)</li>
+                            </ul>
+                            
+                            <h4>Export Lehetőségek</h4>
+                            <ul>
+                                <li><strong>📋 Vágólapra másolás:</strong> TSV formátum, közvetlenül beilleszthető Excel/Google Sheets-be</li>
+                                <li><strong>📥 CSV letöltés:</strong> Teljes CSV fájl metaadatokkal és éves összesítéssel</li>
+                                <li>Fájlnév formátum: <code>solar_self_consumption_analysis_2025_10kWh_2026-02-09.csv</code></li>
+                            </ul>
+                            
+                            <h4>Grafikonok</h4>
+                            <p>Két interaktív vizualizáció:</p>
+                            <ul>
+                                <li><strong>Abszolút grafikon:</strong> Havi energia értékek kWh-ban</li>
+                                <li><strong>Százalékos grafikon:</strong> Havi teljesítmény százalékban (0-100%)</li>
+                                <li>Három oszlopcsoport havonta: Előtte (narancssárga), Utána (zöld), Csökkenés (kék)</li>
+                            </ul>
+                            
+                            <div class="info-box">
+                                <strong>💡 Fontos megjegyzések:</strong>
+                                <ul>
+                                    <li>Ebben a részben csak az akkumulátor kapacitás állítható</li>
+                                    <li>Minden más akkumulátor paraméter (hatékonyság, töltési sebesség, SOC határok, inverter mód, árazás) a fő Akkumulátor Konfiguráció panelből öröklődik</li>
+                                    <li>Az elemzés teljes év adatokat igényel (jan. 1 - dec. 31)</li>
+                                    <li>A pénzügyi kapcsoló megjeleníti/elrejti a költség és megtakarítás oszlopokat</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 6: Key Concepts -->
+                    <div id="section-concepts" class="help-section" style="display:none;">
+                        <div class="lang-en">
+                            <h3>🔋 Inverter Mode: Symmetric vs Asymmetric</h3>
+                            
+                            <p class="concept-intro"><strong>This refers to the inverter's hardware capability, not the billing method!</strong> The inverter type determines how it handles simultaneous import and export flows across phases.</p>
+                            
+                            <div class="concept-box concept-highlight">
+                                <h4>Asymmetric (Instantaneous "Netting" between import/export) - Default ✓</h4>
+                                <p>Modern hybrid inverters that can dynamically distribute production across phases optimally upto the instantaneous total solar power.</p>
+                                
+                                <strong>How it works:</strong>
+                                <ul>
+                                    <li>Inverter can <strong>feed different power levels to each phase</strong></li>
+                                    <li>If L1 phase measures 2 kW import, it feeds 2 kW there</li>
+                                    <li>If L2 phase measures 1 kW import, it feeds 1 kW there</li>
+                                    <li>Production dynamically adjusts to match phase-specific consumption</li>
+                                    <li>This is <strong>netting at energy flow level</strong> (not billing!)</li>
+                                </ul>
+                                
+                                <div class="example-box">
+                                    <strong>Example for three-phase system:</strong><br>
+                                    • L1 phase: 3 kW consumption → inverter feeds 3 kW<br>
+                                    • L2 phase: 1 kW consumption → inverter feeds 1 kW<br>
+                                    • L3 phase: 0.5 kW consumption → inverter feeds 0.5 kW<br>
+                                    <strong>Result:</strong> Minimal grid import, optimal self-consumption
+                                </div>
+                                
+                                <strong>Recommended for:</strong>
+                                <ul>
+                                    <li>✓ Modern hybrid inverters (manufactured after 2020)</li>
+                                    <li>✓ Most residential and commercial installations</li>
+                                    <li>✓ Systems with unbalanced phase consumption</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="concept-box">
+                                <h4>Symmetric (Limited phase handling)</h4>
+                                <p>Older inverters that <strong>cannot feed different power to each phase</strong>.</p>
+                                
+                                <strong>How it works:</strong>
+                                <ul>
+                                    <li>Inverter feeds <strong>equal power to all phases</strong></li>
+                                    <li>Cannot adapt production to phase-specific imports</li>
+                                    <li>If one phase has surplus and another deficit, cannot compensate</li>
+                                    <li>Import and export can occur simultaneously (on different phases)</li>
+                                </ul>
+                                
+                                <div class="example-box">
+                                    <strong>Example for three-phase system:</strong><br>
+                                    • Inverter production: 3 × 1.5 kW = 4.5 kW (evenly distributed)<br>
+                                    • L1 phase: 3 kW consumption - 1.5 kW production = <span style="color:#ef4444">1.5 kW import</span><br>
+                                    • L2 phase: 1 kW consumption - 1.5 kW production = <span style="color:#22c55e">0.5 kW export</span><br>
+                                    • L3 phase: 0.5 kW consumption - 1.5 kW production = <span style="color:#22c55e">1 kW export</span><br>
+                                    <strong>Result:</strong> Simultaneous import AND export, lower efficiency
+                                </div>
+                                
+                                <strong>When to use:</strong>
+                                <ul>
+                                    <li>✓ Modeling older inverters (pre-2020 systems)</li>
+                                    <li>✓ If you know your inverter does NOT support asymmetric feeding</li>
+                                    <li>✓ Conservative estimates (shows lower savings)</li>
+                                </ul>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>💰 Financial Terms</h3>
+                            
+                            <div class="term-definition">
+                                <h4>Self-Consumption</h4>
+                                <p>Solar energy used directly on-site without going through the grid or battery.</p>
+                                <ul>
+                                    <li>Most valuable use of solar energy</li>
+                                    <li>Saves money by avoiding grid import costs</li>
+                                    <li>Higher self-consumption = better economics</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Grid Import</h4>
+                                <p>Energy purchased from the grid when solar production insufficient.</p>
+                                <ul>
+                                    <li>Costs money based on electricity rates</li>
+                                    <li>Battery helps reduce this by storing solar for later</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Grid Export</h4>
+                                <p>Excess solar energy sent to the grid.</p>
+                                <ul>
+                                    <li>May receive credit (net-metering) or payment (feed-in tariff)</li>
+                                    <li>Often compensated at lower rate than import cost</li>
+                                    <li>Battery can store this instead of exporting</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Tier1 Import Limit (Progressive Pricing)</h4>
+                                <p>Annual electricity quota with preferential pricing for grid imports.</p>
+                                <ul>
+                                    <li><strong>Tier1 (Discounted):</strong> First 2,523 kWh/year at lower rate (e.g., 36 HUF/kWh)</li>
+                                    <li><strong>Tier2 (Market):</strong> Imports above limit at higher rate (e.g., 70 HUF/kWh)</li>
+                                    <li><strong>Automatic adjustment:</strong> For partial-year simulations, limit is scaled proportionally</li>
+                                    <li><strong>Example:</strong> 3-month simulation → 2,523 × (90/365) ≈ 622 kWh Tier1 limit</li>
+                                </ul>
+                                <div class="example-box" style="margin-top: 10px; padding: 10px; background: rgba(76, 175, 80, 0.1); border-left: 3px solid #4CAF50; border-radius: 3px;">
+                                    <strong>💡 Practical Example:</strong><br>
+                                    • Annual limit: 2,523 kWh<br>
+                                    • 30-day simulation: 2,523 × (30/365) ≈ 207 kWh<br>
+                                    • First 207 kWh imported at Tier1 price, excess at Tier2 price
+                                </div>
+                                
+                                <details class="technical-details">
+                                    <summary style="cursor: pointer; font-weight: 600; margin-top: 10px;">📐 Detailed Calculation Method ▼</summary>
+                                    <div style="margin-top: 10px; padding-left: 15px;">
+                                        <p><strong>Duration calculation:</strong></p>
+                                        <code style="display: block; background: rgba(0, 0, 0, 0.3); padding: 8px; border-radius: 3px; font-family: 'Courier New', monospace; font-size: 0.9em; margin-top: 5px;">durationDays = (endDate - startDate) / (1000 × 60 × 60 × 24)</code>
+                                        
+                                        <p style="margin-top: 10px;"><strong>Proportional limit calculation:</strong></p>
+                                        <code style="display: block; background: rgba(0, 0, 0, 0.3); padding: 8px; border-radius: 3px; font-family: 'Courier New', monospace; font-size: 0.9em; margin-top: 5px;">proportionalLimit = (durationDays / 365) × 2,523 kWh</code>
+                                        
+                                        <p style="margin-top: 10px;"><strong>Cumulative import tracking:</strong></p>
+                                        <ul style="margin-top: 5px;">
+                                            <li>Import is summed across all 15-minute intervals</li>
+                                            <li>When cumulative import reaches limit → switch to Tier2 price</li>
+                                            <li>Boundary-crossing interval is split: Tier1 portion + Tier2 portion</li>
+                                        </ul>
+                                        
+                                        <p style="margin-top: 10px;"><strong>Edge cases:</strong></p>
+                                        <ul>
+                                            <li><strong>Missing data:</strong> Actual time span between timestamps is used, not row count</li>
+                                            <li><strong>Sub-day periods:</strong> Formula still works (e.g., 12 hours → 2,523 × 0.5/365 ≈ 3.5 kWh)</li>
+                                            <li><strong>Baseline reference:</strong> Baseline always uses original full dataset, only the evaluated period's limit is adjusted</li>
+                                        </ul>
+                                    </div>
+                                </details>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>🔌 Technical Terms</h3>
+                            
+                            <div class="term-definition">
+                                <h4>SOC (State of Charge)</h4>
+                                <p>Battery fill level, expressed as percentage.</p>
+                                <ul>
+                                    <li>0% = completely empty</li>
+                                    <li>100% = completely full</li>
+                                    <li>Operating typically between 20-90% for longevity</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Power (kW) vs Energy (kWh)</h4>
+                                <p>Two different but related concepts:</p>
+                                <ul>
+                                    <li><strong>Power (kW):</strong> Rate of energy flow - "speed"</li>
+                                    <li><strong>Energy (kWh):</strong> Total amount over time - "distance"</li>
+                                    <li><strong>Example:</strong> 10 kW for 2 hours = 20 kWh</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Round-trip Efficiency</h4>
+                                <p>Total efficiency from charging to discharging.</p>
+                                <ul>
+                                    <li>Formula: Charge Efficiency × Discharge Efficiency</li>
+                                    <li>Example: 96% × 92% = 88.3% round-trip</li>
+                                    <li>Typical lithium batteries: 85-95%</li>
+                                </ul>
+                            </div>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>🔋 Inverter mód: Szimmetrikus vs Aszimmetrikus</h3>
+                            
+                            <p class="concept-intro"><strong>Ez az inverter hardveres képességét jelöli.</strong> Az inverter típusa határozza meg, hogyan kezeli az egyidejű import és export folyamatokat a fázisok között.</p>
+                            
+                            <div class="concept-box concept-highlight">
+                                <h4>Aszimmetrikus (pillanatnyi "Nettósítás" import/export között) - Alapértelmezett ✓</h4>
+                                <p>Újabb hibrid inverterek, amelyek képesek a pillanatnyi termelést optimálisan szétosztani a fázisok között.</p>
+                                
+                                <strong>Hogyan működik:</strong>
+                                <ul>
+                                    <li>Az inverter <strong>fázisonként eltérő teljesítményt</strong> tud betáplálni az összteljesítményen belül</li>
+                                    <li>Ha L1 fázison 2 kW importot mér, oda 2 kW-ot táplál be</li>
+                                    <li>Ha L2 fázison 1 kW importot mér, oda 1 kW-ot táplál be</li>
+                                    <li>A termelés dinamikusan igazodik a fázisonkénti fogyasztáshoz</li>
+                                    <li>Ez <strong>nettósítás az energia áramlás szintjén</strong> (nem költség elszámolás!)</li>
+                                </ul>
+                                
+                                <div class="example-box">
+                                    <strong>Példa háromfázisú rendszerre:</strong><br>
+                                    • L1 fázis: 3 kW fogyasztás → inverter 3 kW-ot táplál be<br>
+                                    • L2 fázis: 1 kW fogyasztás → inverter 1 kW-ot táplál be<br>
+                                    • L3 fázis: 0.5 kW fogyasztás → inverter 0.5 kW-ot táplál be<br>
+                                    <strong>Eredmény:</strong> Minimális hálózati import, optimális önfogyasztás
+                                </div>
+                                
+                                <strong>Ajánlott használat:</strong>
+                                <ul>
+                                    <li>✓ Újabb hibrid inverterek (2020 után gyártott rendszerek)</li>
+                                    <li>✓ Legtöbb modern lakossági és kereskedelmi telepítés</li>
+                                    <li>✓ Fázisonként eltérő fogyasztási mintákkal rendelkezők</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="concept-box">
+                                <h4>Szimmetrikus (Korlátozott fázis-kezelés)</h4>
+                                <p>Régebbi inverterek, amelyek <strong>nem tudnak fázisonként eltérően betáplálni</strong>.</p>
+                                
+                                <strong>Hogyan működik:</strong>
+                                <ul>
+                                    <li>Az inverter <strong>minden fázisra egyforma teljesítményt</strong> táplál be</li>
+                                    <li>Nem tudja a termelést a fázisonkénti importhoz igazítani</li>
+                                    <li>Ha az egyik fázison többlet, másikon hiány van, nem tud kompenzálni</li>
+                                    <li>Import és export egyszerre is előfordulhat (különböző fázisokon)</li>
+                                </ul>
+                                
+                                <div class="example-box">
+                                    <strong>Példa háromfázisú rendszerre:</strong><br>
+                                    • Inverter termelés: 3 x 1.5 kW = 4.5 kW (egyenletesen szétosztva)<br>
+                                    • L1 fázis: 3 kW fogyasztás - 1.5 kW termelés = <span style="color:#ef4444">1.5 kW import</span><br>
+                                    • L2 fázis: 1 kW fogyasztás - 1.5 kW termelés = <span style="color:#22c55e">0.5 kW export</span><br>
+                                    • L3 fázis: 0.5 kW fogyasztás - 1.5 kW termelés = <span style="color:#22c55e">1 kW export</span><br>
+                                    <strong>Eredmény:</strong> Egyidejű import ÉS export, alacsonyabb hatékonyság
+                                </div>
+                                
+                                <strong>Mikor használjuk:</strong>
+                                <ul>
+                                    <li>✓ Régebbi inverterek modellezéséhez (2020 előtti rendszerek)</li>
+                                    <li>✓ Ha biztosan tudod, hogy az invertere NEM támogatja az aszimmetrikus betáplálást</li>
+                                    <li>✓ Konzervativ becsléshez (alacsonyabb megtakarítást mutat)</li>
+                                </ul>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>💰 Pénzügyi fogalmak</h3>
+                            
+                            <div class="term-definition">
+                                <h4>Önfogyasztás</h4>
+                                <p>Napelemes energia közvetlenül helyben használva, hálózat vagy akkumulátor érintése nélkül.</p>
+                                <ul>
+                                    <li>Napenergia legértékesebb felhasználása</li>
+                                    <li>Pénzt takarít meg hálózati vásárlás elkerülésével</li>
+                                    <li>Magasabb önfogyasztás = jobb gazdaságosság</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Hálózati vásárlás (Import)</h4>
+                                <p>Hálózatról vásárolt energia amikor a napelem termelés nem elegendő.</p>
+                                <ul>
+                                    <li>Költség az áramárfolyam alapján</li>
+                                    <li>Akkumulátor segít csökkenteni napenergia későbbi használattal</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Hálózati export</h4>
+                                <p>Többlet napenergia hálózatba táplálva.</p>
+                                <ul>
+                                    <li>Kompenzáció nettó elszámolással vagy betáplálási díjjal</li>
+                                    <li>Gyakran alacsonyabb díjazás mint a vásárlási ár</li>
+                                    <li>Akkumulátor tárolhatja export helyett</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Tier1 Import Limit (Kedvezményes Sávhatár)</h4>
+                                <p>Az éves villamosenergia kvóta, amelyen belül kedvezményes árú elektromosságot vásárolhatsz a hálózatról.</p>
+                                <ul>
+                                    <li><strong>Tier1 (Kedvezményes):</strong> Az első 2523 kWh/év import alacsonyabb áron (pl. 36 Ft/kWh)</li>
+                                    <li><strong>Tier2 (Piaci):</strong> A limit feletti import magasabb áron (pl. 70 Ft/kWh)</li>
+                                    <li><strong>Automatikus arányosítás:</strong> Rövid időszakra (pl. 1 hónap, 1 hét) a rendszer automatikusan arányosítja a limitet</li>
+                                    <li><strong>Példa:</strong> 3 hónap szimuláció → 2523 × (90/365) ≈ 622 kWh Tier1 limit</li>
+                                </ul>
+                                <div class="example-box" style="margin-top: 10px; padding: 10px; background: rgba(76, 175, 80, 0.1); border-left: 3px solid #4CAF50; border-radius: 3px;">
+                                    <strong>💡 Gyakorlati példa:</strong><br>
+                                    • Éves limit: 2523 kWh<br>
+                                    • 30 napos szimuláció: 2523 × (30/365) ≈ 207 kWh<br>
+                                    • Első 207 kWh import Tier1 áron, az azt meghaladó Tier2 áron
+                                </div>
+                                
+                                <details class="technical-details">
+                                    <summary style="cursor: pointer; font-weight: 600; margin-top: 10px;">📐 Részletes számítási módszer ▼</summary>
+                                    <div style="margin-top: 10px; padding-left: 15px;">
+                                        <p><strong>Időtartam számítás:</strong></p>
+                                        <code style="display: block; background: rgba(0, 0, 0, 0.3); padding: 8px; border-radius: 3px; font-family: 'Courier New', monospace; font-size: 0.9em; margin-top: 5px;">durationDays = (endDate - startDate) / (1000 × 60 × 60 × 24)</code>
+                                        
+                                        <p style="margin-top: 10px;"><strong>Arányos limit számítás:</strong></p>
+                                        <code style="display: block; background: rgba(0, 0, 0, 0.3); padding: 8px; border-radius: 3px; font-family: 'Courier New', monospace; font-size: 0.9em; margin-top: 5px;">proportionalLimit = (durationDays / 365) × 2523 kWh</code>
+                                        
+                                        <p style="margin-top: 10px;"><strong>Kumulatív import követés:</strong></p>
+                                        <ul style="margin-top: 5px;">
+                                            <li>Minden 15 perces intervallumon keresztül összesítjük az importot</li>
+                                            <li>Amikor a kumulatív import eléri a limitet → átváltás Tier2 árra</li>
+                                            <li>A határátlépő intervallum kettéosztva: Tier1 + Tier2 részre</li>
+                                        </ul>
+                                        
+                                        <p style="margin-top: 10px;"><strong>Edge case-ek:</strong></p>
+                                        <ul>
+                                            <li><strong>Hiányos adatok:</strong> Az időbélyegek közötti tényleges időtartam számít, nem a sorok száma</li>
+                                            <li><strong>1 napnál rövidebb:</strong> A képlet működik (pl. 12 óra → 2523 × 0.5/365 ≈ 3.5 kWh)</li>
+                                            <li><strong>Baseline referencia:</strong> A baseline mindig az eredeti teljes adatsorra vonatkozik, csak a vizsgált időszak limitje változik</li>
+                                        </ul>
+                                    </div>
+                                </details>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>🔌 Műszaki fogalmak</h3>
+                            
+                            <div class="term-definition">
+                                <h4>SOC (Töltöttségi állapot)</h4>
+                                <p>Akkumulátor telítettségi szint, százalékban kifejezve.</p>
+                                <ul>
+                                    <li>0% = teljesen üres</li>
+                                    <li>100% = teljesen teli</li>
+                                    <li>Működés tipikusan 20-90% között az élettartam érdekében</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Teljesítmény (kW) vs Energia (kWh)</h4>
+                                <p>Két különböző, de kapcsolódó fogalom:</p>
+                                <ul>
+                                    <li><strong>Teljesítmény (kW):</strong> Energia áramlás sebessége - "sebesség"</li>
+                                    <li><strong>Energia (kWh):</strong> Összmennyiség időben - "távolság"</li>
+                                    <li><strong>Példa:</strong> 10 kW 2 órán át = 20 kWh</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="term-definition">
+                                <h4>Körfolyamat hatékonyság</h4>
+                                <p>Teljes hatékonyság töltéstől a kisütésig.</p>
+                                <ul>
+                                    <li>Képlet: Töltési hatékonyság × Kisütési hatékonyság</li>
+                                    <li>Példa: 96% × 92% = 88,3% körfolyamat</li>
+                                    <li>Tipikus lítium akkumulátor: 85-95%</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Section 7: Troubleshooting -->
+                    <div id="section-troubleshoot" class="help-section" style="display:none;">
+                        <div class="lang-en">
+                            <h3>❓ Common Issues & Solutions</h3>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Data Not Loading</h4>
+                                <p><strong>Possible causes:</strong></p>
+                                <ul>
+                                    <li>Incorrect file format (must be CSV)</li>
+                                    <li>Wrong number of columns</li>
+                                    <li>Invalid timestamp format</li>
+                                    <li>Missing or corrupted data</li>
+                                </ul>
+                                <p><strong>Solutions:</strong></p>
+                                <ul>
+                                    <li>✓ Check file format: CSV with correct columns</li>
+                                    <li>✓ Verify timestamp format: <code>YYYY-MM-DD HH:mm</code></li>
+                                    <li>✓ Ensure 15-minute intervals throughout</li>
+                                    <li>✓ Check for missing values or gaps in data</li>
+                                    <li>✓ Try demo data to verify application is working</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Charts Not Updating</h4>
+                                <p><strong>Solutions:</strong></p>
+                                <ul>
+                                    <li>✓ Click <strong>"Apply Range"</strong> after changing dates</li>
+                                    <li>✓ Run simulation after changing battery parameters</li>
+                                    <li>✓ Refresh browser if charts appear frozen (F5)</li>
+                                    <li>✓ Check browser console for errors (F12)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Simulation Taking Too Long</h4>
+                                <p><strong>This is normal for:</strong></p>
+                                <ul>
+                                    <li>Large datasets (>1 year may take 5-10 seconds)</li>
+                                    <li>First simulation after loading data</li>
+                                </ul>
+                                <p><strong>Solutions:</strong></p>
+                                <ul>
+                                    <li>✓ Reduce time range for faster calculation</li>
+                                    <li>✓ Be patient with large datasets</li>
+                                    <li>✓ Check browser console for errors (F12)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Unexpected or Unrealistic Results</h4>
+                                <p><strong>Check these settings:</strong></p>
+                                <ul>
+                                    <li>✓ Verify battery parameters are realistic</li>
+                                    <li>✓ Capacity must be > 0</li>
+                                    <li>✓ Efficiency values between 80-100%</li>
+                                    <li>✓ Min SOC < Max SOC</li>
+                                    <li>✓ Charge/discharge rates appropriate for battery size</li>
+                                    <li>✓ Try demo data to verify application working correctly</li>
+                                </ul>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>💻 Browser Compatibility</h3>
+                            <div class="browser-compat">
+                                <p><strong>Supported browsers:</strong></p>
+                                <ul>
+                                    <li>✅ Chrome (latest version)</li>
+                                    <li>✅ Firefox (latest version)</li>
+                                    <li>✅ Microsoft Edge (latest version)</li>
+                                    <li>✅ Safari 14+</li>
+                                    <li>❌ Internet Explorer (not supported)</li>
+                                </ul>
+                                <p><strong>Requirements:</strong></p>
+                                <ul>
+                                    <li>JavaScript must be enabled</li>
+                                    <li>Cookies/LocalStorage enabled (for preferences)</li>
+                                    <li>Modern browser with HTML5 support</li>
+                                </ul>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>📚 Need More Help?</h3>
+                            <p><em>Note: This is a hobby project. I'm not actively maintaining it as a developer, but you're welcome to explore and modify the code.</em></p>
+                            <ul>
+                                <li>📧 <strong>Documentation:</strong> Check README.md for detailed technical information</li>
+                                <li>🐛 <strong>Bug Reports:</strong> Submit issues on GitHub repository</li>
+                                <li>💡 <strong>Feature Requests:</strong> We welcome your suggestions!</li>
+                                <li>🔧 <strong>Development:</strong> Check implementation notes in docs folder</li>
+                            </ul>
+                        </div>
+                        
+                        <div class="lang-hu" style="display:none;">
+                            <h3>❓ Gyakori problémák & megoldások</h3>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Adat nem töltődik be</h4>
+                                <p><strong>Lehetséges okok:</strong></p>
+                                <ul>
+                                    <li>Helytelen fájl formátum (CSV kell)</li>
+                                    <li>Rossz oszlopszám</li>
+                                    <li>Érvénytelen időbélyeg formátum</li>
+                                    <li>Hiányzó vagy sérült adatok</li>
+                                </ul>
+                                <p><strong>Megoldások:</strong></p>
+                                <ul>
+                                    <li>✓ Ellenőrizd a fájl formátumot: CSV megfelelő oszlopokkal</li>
+                                    <li>✓ Időbélyeg formátum: <code>ÉÉÉÉ-HH-NN ÓÓ:pp</code></li>
+                                    <li>✓ 15 perces felbontás végig biztosítása</li>
+                                    <li>✓ Hiányzó értékek vagy rések ellenőrzése</li>
+                                    <li>✓ Próbáld ki a demo adatokat hogy az alkalmazás működik</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Grafikonok nem frissülnek</h4>
+                                <p><strong>Megoldások:</strong></p>
+                                <ul>
+                                    <li>✓ Kattints <strong>"Apply Range"</strong>-re dátum változtatás után</li>
+                                    <li>✓ Futtasd a szimulációt paraméter változtatás után</li>
+                                    <li>✓ Frissítsd a böngészőt ha grafikonok lefagytak (F5)</li>
+                                    <li>✓ Ellenőrizd a böngésző konzolt hibákért (F12)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Szimuláció túl lassú</h4>
+                                <p><strong>Ez normális ilyenkor:</strong></p>
+                                <ul>
+                                    <li>Nagy adathalmazok (>1 év 5-10 másodpercet vehet igénybe)</li>
+                                    <li>Első szimuláció adatok betöltése után</li>
+                                </ul>
+                                <p><strong>Megoldások:</strong></p>
+                                <ul>
+                                    <li>✓ Csökkentsd az időtartományt gyorsabb számításhoz</li>
+                                    <li>✓ Légy türelmes nagy adathalmazoknál</li>
+                                    <li>✓ Ellenőrizd a böngésző konzolt hibákért (F12)</li>
+                                </ul>
+                            </div>
+                            
+                            <div class="troubleshoot-item">
+                                <h4>🔴 Váratlan vagy irreális eredmények</h4>
+                                <p><strong>Ellenőrizd ezeket a beállításokat:</strong></p>
+                                <ul>
+                                    <li>✓ Az akkumulátor paraméterek reálisak</li>
+                                    <li>✓ Kapacitás > 0</li>
+                                    <li>✓ Hatékonyság értékek 80-100% között</li>
+                                    <li>✓ Min SOC < Max SOC</li>
+                                    <li>✓ Töltési/kisütési sebesség megfelelő az akkumulátor méretéhez</li>
+                                    <li>✓ Próbáld ki a demo adatokat hogy az alkalmazás jól működik</li>
+                                </ul>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>💻 Böngésző kompatibilitás</h3>
+                            <div class="browser-compat">
+                                <p><strong>Támogatott böngészők:</strong></p>
+                                <ul>
+                                    <li>✅ Chrome (legfrissebb verzió)</li>
+                                    <li>✅ Firefox (legfrissebb verzió)</li>
+                                    <li>✅ Microsoft Edge (legfrissebb verzió)</li>
+                                    <li>✅ Safari 14+</li>
+                                    <li>❌ Internet Explorer (nem támogatott)</li>
+                                </ul>
+                                <p><strong>Követelmények:</strong></p>
+                                <ul>
+                                    <li>JavaScript engedélyezve kell legyen</li>
+                                    <li>Cookies/LocalStorage engedélyezve (preferenciákhoz)</li>
+                                    <li>Modern böngésző HTML5 támogatással</li>
+                                </ul>
+                            </div>
+                            
+                            <hr style="margin: 30px 0;">
+                            
+                            <h3>📚 További segítség?</h3>
+                            <p><em>Megjegyzés: Ez egy hobbi projektként készült. Nem vagyok aktív mint fejlesztő, de bátran fedezd fel és módosítsd a kódot.</em></p>
+                            <ul>
+                                <li>📧 <strong>Dokumentáció:</strong> README.md részletes műszaki információkért</li>
+                                <li>🐛 <strong>Hibajelentések:</strong> GitHub repository-ban jelenthetsz be hibákat</li>
+                                <li>💡 <strong>Funkció javaslatok:</strong> Javaslataidat várjuk szívesen!</li>
+                                <li>🔧 <strong>Fejlesztés:</strong> Implementációs jegyzeteket a docs mappában találod</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/csv_handler.js"></script>
+    <script src="js/data_merger.js"></script>
+    <script src="js/visualizer.js"></script>
+    <script src="js/simulation.js"></script>
+    <script src="js/yearly_analysis.js"></script>
+    <script src="js/help_modal.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        const version = 'v1.1.0';
+        document.getElementById('version-info').innerHTML = `Version: ${version} | Created by <a href="https://github.com/sztistvan" target="_blank" style="color: #3b82f6; text-decoration: none;">István Szatmári</a> | <a href="https://github.com/sztistvan/BESS-Analytics" target="_blank" style="color: #3b82f6; text-decoration: none;"><span style="font-size: 1.1em;">⭐</span> Star on GitHub</a>`;
+    </script>
+</body>
+</html>
